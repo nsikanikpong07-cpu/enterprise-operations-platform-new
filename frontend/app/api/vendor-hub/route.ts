@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { currentCompany } from '../../../lib/company';
 import { sameOrigin } from '../../../lib/origin';
 
-const backend = () => process.env.BACKEND_URL ?? 'https://enterprise-operations-platform-new.onrender.com';
+const backend = () => process.env.BACKEND_URL;
 
 async function auth() {
   const token = (await cookies()).get('enterprise_session')?.value;

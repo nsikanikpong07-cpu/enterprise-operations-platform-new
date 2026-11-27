@@ -51,7 +51,7 @@ export async function PATCH(
 
   try {
     const response = await fetch(
-      `${process.env.BACKEND_URL ?? "https://enterprise-operations-platform-new.onrender.com"}/organization/locations/${encodeURIComponent(id)}`,
+      `${process.env.BACKEND_URL}/organization/locations/${encodeURIComponent(id)}`,
       {
         method: "PATCH",
         headers: {

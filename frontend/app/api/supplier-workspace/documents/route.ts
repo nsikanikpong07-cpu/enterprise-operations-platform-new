@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 
-const backend = () => process.env.BACKEND_URL ?? 'https://enterprise-operations-platform-new.onrender.com';
+const backend = () => process.env.BACKEND_URL;
 
 async function token() { return (await cookies()).get('enterprise_session')?.value; }
 

@@ -28,7 +28,7 @@ export async function POST(request: Request) {
     path = `/catalog/items/${encodeURIComponent(d.id)}`; method = "PATCH"; payload = { isActive: d.isActive };
   } else return NextResponse.json({ message: "Invalid action." }, { status: 400 });
   try {
-    const response = await fetch(`${process.env.BACKEND_URL ?? "http://127.0.0.1:3001"}${path}`, { method, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(payload), cache: "no-store" });
+    const response = await fetch(`${process.env.BACKEND_URL}${path}`, { method, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(payload), cache: "no-store" });
     const result = await response.json().catch(() => null);
     return NextResponse.json({ message: response.ok ? "Saved successfully." : (result?.message ?? "The action could not be completed.") }, { status: response.status });
   } catch { return NextResponse.json({ message: "Connection interrupted. Refresh to check the result before trying again." }, { status: 503 }); }
