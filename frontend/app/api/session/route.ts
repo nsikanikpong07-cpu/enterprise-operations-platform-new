@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ message: "Invalid request." }, { status: 400 });
   }
-  const baseUrl = process.env.BACKEND_URL;
+  const baseUrl = process.env.BACKEND_URL ?? "https://enterprise-operations-platform-new-zdpu.onrender.com";
   try {
     const response = await fetch(`${baseUrl}/auth/login`, {
       method: "POST",

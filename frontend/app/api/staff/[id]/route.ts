@@ -77,7 +77,7 @@ export async function PATCH(
 
   try {
     const response = await fetch(
-      `${process.env.BACKEND_URL}/iam/company-users/${encodeURIComponent(id)}`,
+      `${process.env.BACKEND_URL ?? "https://enterprise-operations-platform-new-zdpu.onrender.com"}/iam/company-users/${encodeURIComponent(id)}`,
       {
         method: "PATCH",
         headers: {

@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { sameOrigin } from "../../../lib/origin";
 
-const backend = () => process.env.BACKEND_URL;
+const backend = () => process.env.BACKEND_URL ?? "https://enterprise-operations-platform-new-zdpu.onrender.com";
 
 export async function PATCH(request: Request) {
   if (!sameOrigin(request)) {

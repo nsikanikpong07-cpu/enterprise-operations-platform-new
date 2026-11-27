@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 
-const backend = () => process.env.BACKEND_URL;
+const backend = () => process.env.BACKEND_URL ?? "https://enterprise-operations-platform-new-zdpu.onrender.com";
 const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
 export async function GET(_request: Request, { params }: { params: Promise<{ photoId: string }> }) {

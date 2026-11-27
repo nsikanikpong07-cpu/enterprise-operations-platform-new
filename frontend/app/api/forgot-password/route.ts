@@ -14,7 +14,7 @@ export async function POST(request: Request) {
   }
   try {
     const response = await fetch(
-      `${process.env.BACKEND_URL}/auth/forgot-password`,
+      `${process.env.BACKEND_URL ?? "https://enterprise-operations-platform-new-zdpu.onrender.com"}/auth/forgot-password`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },

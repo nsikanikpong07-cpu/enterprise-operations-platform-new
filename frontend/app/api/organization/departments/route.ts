@@ -62,7 +62,7 @@ export async function POST(request: Request) {
 
   try {
     const response = await fetch(
-      `${process.env.BACKEND_URL}/organization/departments`,
+      `${process.env.BACKEND_URL ?? "https://enterprise-operations-platform-new-zdpu.onrender.com"}/organization/departments`,
       {
         method: "POST",
         headers: {
