@@ -13,13 +13,25 @@ type SupplierDocument = {
   createdAt: string;
 };
 
+type VerificationSummary = {
+  status?: string;
+  decisionSource?: string | null;
+  reviewerNote?: string | null;
+  ocr?: { decision?: string; durationMs?: number; reasons?: string[] } | null;
+};
+
 function statusLabel(status: string) {
   return ({ pending: 'Under review', valid: 'Valid', expired: 'Expired', rejected: 'Changes requested' } as Record<string, string>)[status] ?? status;
 }
 
-export default function SupplierVerificationDocuments({ initialDocuments, initialStatus }: { initialDocuments: SupplierDocument[]; initialStatus: string }) {
+export default function SupplierVerificationDocuments({ initialDocuments, initialStatus, initialVerification }: {
+  initialDocuments: SupplierDocument[];
+  initialStatus: string;
+  initialVerification?: VerificationSummary | null;
+}) {
   const [documents, setDocuments] = useState(initialDocuments);
   const [verificationStatus, setVerificationStatus] = useState(initialStatus);
+  const [verification, setVerification] = useState<VerificationSummary | null>(initialVerification ?? null);
   const [message, setMessage] = useState('');
   const [pending, setPending] = useState(false);
 
@@ -29,7 +41,8 @@ export default function SupplierVerificationDocuments({ initialDocuments, initia
     const file = new FormData(form).get('file');
     if (!(file instanceof File) || file.size === 0) { setMessage('Choose a CAC certificate first.'); return; }
     if (file.size > 15 * 1024 * 1024) { setMessage('The certificate must be 15 MB or smaller.'); return; }
-    setPending(true); setMessage('');
+    setPending(true);
+    setMessage('Uploading the certificate and checking its QR code. The automated check usually takes about 10–30 seconds.');
     try {
       const ticketResponse = await fetch('/api/supplier-workspace/documents/upload-ticket', { method: 'POST', cache: 'no-store' });
       const ticketData = await ticketResponse.json();
@@ -47,8 +60,23 @@ export default function SupplierVerificationDocuments({ initialDocuments, initia
       const refresh = await fetch('/api/supplier-workspace/documents', { cache: 'no-store' });
       const items = await refresh.json();
       if (refresh.ok && Array.isArray(items)) setDocuments(items);
-      setVerificationStatus('under_review');
-      form.reset(); setMessage('Certificate uploaded. It is waiting for review.');
+      const summary: VerificationSummary | null = result?.verification && typeof result.verification === 'object'
+        ? result.verification as VerificationSummary
+        : null;
+      const nextStatus = summary?.status ?? 'under_review';
+      setVerificationStatus(nextStatus);
+      setVerification(summary);
+      form.reset();
+      const elapsed = typeof summary?.ocr?.durationMs === 'number'
+        ? ` Automated check completed in ${(summary.ocr.durationMs / 1000).toFixed(1)} seconds.`
+        : '';
+      setMessage(nextStatus === 'verified'
+        ? `The company name and registration number matched. Your supplier profile is now eligible for the Vendor Hub.${elapsed}`
+        : nextStatus === 'rejected'
+          ? `The QR details did not match the printed certificate. The certificate was rejected.${elapsed}`
+          : nextStatus === 'changes_requested'
+            ? 'A reviewer requested a clearer or corrected certificate. See the reviewer note below.'
+            : `The QR code could not be read confidently. A platform reviewer will review the certificate within 1 business day.${elapsed}`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Certificate upload failed.');
     } finally { setPending(false); }
@@ -58,7 +86,12 @@ export default function SupplierVerificationDocuments({ initialDocuments, initia
     <section className={styles.panel}>
       <h2>Overall status</h2>
       <p>Your business becomes verified when all required checks are complete.</p>
-      <span className={styles.statusPill}>{verificationStatus.replace(/_/g, ' ')}</span>
+      <span className={styles.statusPill}>{({ verified: 'Passed', rejected: 'Failed', under_review: 'Waiting for manual review', changes_requested: 'Changes requested' } as Record<string, string>)[verificationStatus] ?? verificationStatus.replace(/_/g, ' ')}</span>
+      {verificationStatus === 'verified' && <p>The company name and registration number matched. Your supplier profile is eligible to appear in the Vendor Hub.</p>}
+      {verificationStatus === 'rejected' && <p>The QR details did not match the printed certificate. Upload a corrected certificate if you believe this result is wrong.</p>}
+      {verificationStatus === 'under_review' && <p>Estimated manual review time: within 1 business day. We’ll update this page when a reviewer completes the check.</p>}
+      {verificationStatus === 'changes_requested' && <p>A platform reviewer needs a clearer or corrected certificate. {verification?.reviewerNote || 'Upload a clearer or corrected copy below.'}</p>}
+      {verification?.ocr?.reasons?.map((reason, index) => <p key={`${index}-${reason}`}>{reason}</p>)}
     </section>
     <section className={styles.panel}>
       <h2>Your certificates</h2>
@@ -73,8 +106,8 @@ export default function SupplierVerificationDocuments({ initialDocuments, initia
       <form className={styles.documentForm} onSubmit={upload}>
         <label>PDF, JPG or PNG · Maximum 15 MB<input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required disabled={pending} /></label>
         <p>For best results, upload the original PDF or a clear scan.</p>
-        <div className={styles.notice}>Your document will be reviewed by the IMPRESSOR team. An OCR match does not confirm CAC registration.</div>
-        <button type="submit" disabled={pending}>{pending ? 'Uploading…' : 'Upload for review'}</button>
+        <div className={styles.notice}>Automated OCR usually takes about 10–30 seconds on a clear certificate. If the QR code cannot be read, manual review is estimated within 1 business day. OCR compares the printed company name and registration number with the QR details.</div>
+        <button type="submit" disabled={pending}>{pending ? 'Uploading and checking…' : 'Upload and verify'}</button>
       </form>
       {message && <p role="status">{message}</p>}
     </section>

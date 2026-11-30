@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -11,6 +12,7 @@ import { basename, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { DataSource } from 'typeorm';
 import { AuditWriterService } from '../../audit/providers/audit-writer.service.js';
+import { SupplierDocument } from '../entities/supplier-document.entity.js';
 import { VerificationCase } from '../entities/verification-case.entity.js';
 import { VerificationCheck } from '../entities/verification-check.entity.js';
 import { VerificationEvidence } from '../entities/verification-evidence.entity.js';
@@ -90,6 +92,13 @@ export class CertificateOcrService {
     const result = await this.compareWithQr({ buffer, originalname: document.file_url, mimetype: 'application/octet-stream', size: buffer.length });
 
     await this.dataSource.transaction(async (manager) => {
+      const lockedCases = await manager.query(
+        'SELECT status, assigned_reviewer_id FROM vendor.verification_cases WHERE id = $1 FOR UPDATE',
+        [caseId],
+      ) as Array<{ status: string; assigned_reviewer_id: string | null }>;
+      if (!lockedCases.length) throw new BadRequestException('The verification case no longer exists.');
+      if (lockedCases[0].status !== 'open' || lockedCases[0].assigned_reviewer_id)
+        throw new ConflictException('This case has already been taken or completed. Refresh the reviewer queue.');
       const checks = manager.getRepository(VerificationCheck);
       let check = await checks.findOne({
         where: { verificationCase: { id: caseId }, checkType: 'cac_ocr_qr_comparison' },
@@ -99,10 +108,16 @@ export class CertificateOcrService {
           verificationCase: { id: caseId } as VerificationCase,
           checkType: 'cac_ocr_qr_comparison',
           name: 'CAC certificate and QR comparison',
-          status: 'pending',
+          status: result.decision === 'approved' ? 'passed' : result.decision === 'rejected' ? 'failed' : 'pending',
           isRequired: true,
-          notes: 'OCR comparison is supporting information only. Human review is required.',
+          checkedAt: new Date(),
+          notes: result.reasons.join('; ').slice(0, 2000),
         });
+        check = await checks.save(check);
+      } else {
+        check.status = result.decision === 'approved' ? 'passed' : result.decision === 'rejected' ? 'failed' : 'pending';
+        check.checkedAt = new Date();
+        check.notes = result.reasons.join('; ').slice(0, 2000);
         check = await checks.save(check);
       }
       const evidence = manager.getRepository(VerificationEvidence).create({
@@ -112,21 +127,36 @@ export class CertificateOcrService {
         description: JSON.stringify({
           documentId,
           comparison: result.comparison,
+          decision: result.decision,
           fields: result.fields,
           reasons: result.reasons,
           notes: result.notes,
-          reviewerDecisionRequired: true,
-          verificationStatusChanged: false,
+          durationMs: result.durationMs,
+          reviewerDecisionRequired: result.reviewerDecisionRequired,
+          verificationStatusChanged: result.verificationStatusChanged,
         }),
         uploadedBy: { id: reviewerId },
       });
       await manager.getRepository(VerificationEvidence).save(evidence);
+      if (result.decision === 'approved' || result.decision === 'rejected') {
+        const status = result.decision === 'approved' ? 'approved' : 'rejected';
+        await manager.query(
+          `UPDATE vendor.verification_cases
+           SET status = $2, decision_source = $3, completed_at = NOW(), verified_by = NULL, updated_at = NOW()
+           WHERE id = $1`,
+          [caseId, status, result.decision === 'approved' ? 'ocr_match' : 'ocr_mismatch'],
+        );
+        await manager.getRepository(SupplierDocument).update(
+          { id: documentId },
+          { status: result.decision === 'approved' ? 'valid' : 'rejected' },
+        );
+      }
       await this.audit.write(manager, {
-        action: 'supplier.certificate.ocr_compared',
+        action: result.decision === 'approved' ? 'supplier.certificate.ocr_matched' : result.decision === 'rejected' ? 'supplier.certificate.ocr_mismatch' : 'supplier.certificate.ocr_manual_review',
         entityType: 'verification_case',
         entityId: caseId,
         actorId: reviewerId,
-        newValues: { changedFields: ['ocr_comparison_recorded'] },
+        newValues: { status: result.decision === 'approved' ? 'approved' : result.decision === 'rejected' ? 'rejected' : 'open', changedFields: ['ocr_comparison_recorded'] },
       });
     });
     return result;
@@ -171,6 +201,7 @@ export class CertificateOcrService {
   }
 
   async compareWithQr(file: UploadedCertificate) {
+    const startedAt = Date.now();
     const extension = this.validate(file);
     const temp = await mkdtemp(join(tmpdir(), 'impressor-cac-ocr-'));
     const inputPath = join(temp, `${randomUUID()}${extension}`);
@@ -181,7 +212,7 @@ export class CertificateOcrService {
       const scriptPath = await this.scriptPath();
       await writeFile(inputPath, file.buffer, { flag: 'wx', mode: 0o600 });
       await execFileAsync(python, [scriptPath, inputPath, 'certificate'], {
-        timeout: 120_000,
+        timeout: 45_000,
         maxBuffer: 1024 * 1024,
         windowsHide: true,
         env: { ...process.env, OCR_OUTPUT_DIR: outputPath },
@@ -205,6 +236,7 @@ export class CertificateOcrService {
         notes: result.notes,
         reviewerDecisionRequired: result.pass_1_result === 'REVIEW',
         verificationStatusChanged: result.pass_1_result !== 'REVIEW',
+        durationMs: Date.now() - startedAt,
       };
     } catch (error) {
       if (error instanceof BadRequestException || error instanceof ServiceUnavailableException) throw error;

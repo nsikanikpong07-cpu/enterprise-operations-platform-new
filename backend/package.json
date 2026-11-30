@@ -13,6 +13,7 @@
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
+    "start:prod:migrate": "node dist/database/run-migrations.js && node dist/main.js",
     "lint": "oxlint src/ test/",
     "test": "npm run test:vitest && npm run test:node",
     "test:vitest": "vitest run",
@@ -25,7 +26,8 @@
     "migration:generate": "typeorm-ts-node-esm migration:generate -d ./src/database/data-source.ts",
     "migration:run": "typeorm-ts-node-esm migration:run -d ./src/database/data-source.ts",
     "migration:revert": "typeorm-ts-node-esm migration:revert -d ./src/database/data-source.ts",
-    "schema:sync": "typeorm-ts-node-esm schema:sync -d ./src/database/data-source.ts"
+    "schema:sync": "typeorm-ts-node-esm schema:sync -d ./src/database/data-source.ts",
+    "platform-admin:bootstrap": "node dist/platform-access/bootstrap-first-admin.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",

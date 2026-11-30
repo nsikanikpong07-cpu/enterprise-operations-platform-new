@@ -31,8 +31,8 @@ MONTHS = ["january", "february", "march", "april", "may", "june", "july",
 def normalize_size(bgr):
       """Tesseract is happiest with A4 at about 300 DPI (long side ~3300 px)."""
       long_side = max(bgr.shape[:2])
-      if long_side < 2800:
-            s = 3300 / long_side
+      if long_side < 2200:
+            s = 2200 / long_side
       elif long_side > 4200:
             s = 3500 / long_side
       else:
@@ -325,11 +325,11 @@ def trim_edge_noise(winner, cluster):
 # --------------------------------------------------------------------------- main entry
 def ocr_text(img, psm):
       try:
-            return pytesseract.image_to_string(img, config=f"--psm {psm}", timeout=90)
+            return pytesseract.image_to_string(img, config=f"--psm {psm}", timeout=12)
       except RuntimeError:   # Tesseract took too long on this pass
             return ""
-BASE_PASSES = [("gray", 11), ("flat", 6), ("mask", 6), ("gray", 6)]
-EXTRA_PASSES = [("flat", 11), ("mask", 11), ("clahe", 6), ("clahe", 11)]
+BASE_PASSES = [("gray", 11), ("flat", 6)]
+EXTRA_PASSES = [("mask", 6), ("clahe", 6)]
 def extract_fields(bgr, extra_text=None):
       """Returns dict with reg/name/date results, per-source tallies, raw texts and diagnostics.
       extra_text: optional text layer taken from a PDF (treated as a very reliable pass)."""
@@ -362,19 +362,15 @@ def extract_fields(bgr, extra_text=None):
             d = vote(date_c)
             return r, n, d
       r, n, d = status()
-      weak = [x for x in (r, n, d) if x[0] is None or x[1] < 2]
-      if d[0] is None or d[1] < 2:
-            for i, t in enumerate(date_line_texts(img, variants)):
-                  texts[f"date_line_{i}"] = t
-                  for dd in parse_date(t):
-                        date_c.append((dd, 1.5)); sources["issue_date"].append("date_line_crop")
-            r, n, d = status()
-            weak = [x for x in (r, n, d) if x[0] is None or x[1] < 2]
+      # Only the registration number and name decide the CAC QR comparison.
+      # Date crops are informational and used to trigger many slow OCR passes,
+      # so date confidence must not delay the decision.
+      weak = [x for x in (r, n) if x[0] is None or x[1] < 2]
       if weak:
             for vname, psm in EXTRA_PASSES:
                   absorb(f"{vname}_psm{psm}", ocr_text(variants[vname], psm))
                   r, n, d = status()
-                  if all(x[0] is not None and x[1] >= 2 for x in (r, n, d)):
+                  if all(x[0] is not None and x[1] >= 2 for x in (r, n)):
                         break
       if r[0] is None and n[0] is None and d[0] is None:   # nothing readable: page may be sideways/upside down
             for k, label in ((cv2.ROTATE_90_CLOCKWISE, "rot90"), (cv2.ROTATE_180, "rot180"), (cv2.ROTATE_90_COUNTERCLOCKWISE, "rot270")):

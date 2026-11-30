@@ -86,18 +86,35 @@ export class PasswordMailService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  encrypt(email: string, token: string): string {
+  encrypt(email: string, token: string, purpose: 'password_reset' | 'platform_invitation' = 'password_reset'): string {
     const { key } = this.settings();
+    if (purpose === 'platform_invitation') this.platformInvitationUrl();
     const iv = randomBytes(12);
     const cipher = createCipheriv("aes-256-gcm", key, iv);
+    const payload = purpose === 'password_reset' ? { email, token } : { email, token, purpose };
     const data = Buffer.concat([
-      cipher.update(JSON.stringify({ email, token }), "utf8"),
+      cipher.update(JSON.stringify(payload), "utf8"),
       cipher.final(),
     ]);
     return Buffer.concat([iv, cipher.getAuthTag(), data]).toString("base64");
   }
 
-  private decrypt(payload: string): { email: string; token: string } {
+  private platformInvitationUrl(): string {
+    const url = this.config.get<string>('PLATFORM_INVITATION_URL') ?? '';
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      throw new ServiceUnavailableException('Platform invitation URL is not configured');
+    }
+    const localDevelopment = this.config.get<string>('NODE_ENV') !== 'production' && ['localhost', '127.0.0.1'].includes(parsed.hostname);
+    if ((parsed.protocol !== 'https:' && !(localDevelopment && parsed.protocol === 'http:')) || parsed.username || parsed.password || /[\\r\\n]/.test(url)) {
+      throw new ServiceUnavailableException('Platform invitation URL must use HTTPS');
+    }
+    return url;
+  }
+
+  private decrypt(payload: string): { email: string; token: string; purpose?: 'password_reset' | 'platform_invitation' } {
     const { key } = this.settings();
     const bytes = Buffer.from(payload, "base64");
     const decipher = createDecipheriv(
@@ -166,15 +183,17 @@ export class PasswordMailService implements OnModuleInit, OnModuleDestroy {
       });
       for (const job of jobs) {
         try {
-          const { email, token } = this.decrypt(job.payload);
+          const { email, token, purpose = 'password_reset' } = this.decrypt(job.payload);
           const settings = this.settings();
-          const link = new URL(settings.url);
+          const link = new URL(purpose === 'platform_invitation' ? this.platformInvitationUrl() : settings.url);
           link.searchParams.set("token", token);
           await this.transport.sendMail({
             from: settings.from,
             to: email,
-            subject: "Reset your Enterprise Operations password",
-            text: `A password reset was requested for your account. Use this link within 15 minutes:\n\n${link.toString()}\n\nIf you did not request this, ignore this email.`,
+            subject: purpose === 'platform_invitation' ? 'Set up your IMPRESSOR platform account' : 'Reset your Enterprise Operations password',
+            text: purpose === 'platform_invitation'
+              ? `You have been invited to access the IMPRESSOR platform. Use this secure link within 24 hours to accept the invitation and complete account setup:\n\n${link.toString()}\n\nIf you were not expecting this invitation, ignore this email.`
+              : `A password reset was requested for your account. Use this link within 15 minutes:\n\n${link.toString()}\n\nIf you did not request this, ignore this email.`,
           });
           await this.dataSource.query(
             "UPDATE iam.auth_mail_outbox SET status='sent',payload=NULL,locked_at=NULL WHERE id=$1 AND status='processing'",

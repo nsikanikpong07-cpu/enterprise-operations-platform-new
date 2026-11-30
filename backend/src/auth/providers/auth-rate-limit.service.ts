@@ -43,18 +43,20 @@ export class AuthRateLimitService implements OnModuleInit, OnModuleDestroy {
   }
 
   async consume(
-    action: "login" | "forgot" | "reset" | "change" | "register",
+    action: "login" | "forgot" | "reset" | "change" | "register" | "invite_accept",
     ip: string,
     identity = "",
   ): Promise<void> {
     const limits =
       action === "register"
         ? [10, 3]
-        : action === "login"
-          ? [30, 8]
-          : action === "forgot"
-            ? [15, 3]
-            : [20, 8];
+        : action === "invite_accept"
+          ? [10, 5]
+          : action === "login"
+            ? [30, 8]
+            : action === "forgot"
+              ? [15, 3]
+              : [20, 8];
     const keys = [this.key(`${action}:ip:${ip}`)];
     if (identity)
       keys.push(this.key(`${action}:account:${identity.trim().toLowerCase()}`));

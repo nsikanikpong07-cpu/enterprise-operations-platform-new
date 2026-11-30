@@ -14,8 +14,11 @@ export class VendorPlatformGuard implements CanActivate {
     if (controller !== SuppliersController && controller !== VerificationController) return true;
     await this.jwt.canActivate(context);
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    const reviewers = await this.db.query('SELECT 1 FROM vendor.platform_reviewers WHERE user_id = $1 AND is_active = true', [request.user.id]);
-    if (!reviewers.length) throw new ForbiddenException('Platform reviewer access is required');
+    const platformAccess = await this.db.query(`
+      SELECT EXISTS (SELECT 1 FROM vendor.platform_reviewers WHERE user_id=$1 AND is_active=true)
+          OR EXISTS (SELECT 1 FROM vendor.platform_admins WHERE user_id=$1 AND is_active=true) AS allowed
+    `, [request.user.id]);
+    if (!platformAccess[0]?.allowed) throw new ForbiddenException('Platform reviewer access is required');
     // Never trust a caller-supplied reviewer identity.
     if (controller === VerificationController && request.body && typeof request.body === 'object') {
       if (context.getHandler().name === 'openCase') request.body.openedById = request.user.id;

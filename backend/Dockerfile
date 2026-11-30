@@ -45,5 +45,4 @@ VOLUME ["/var/lib/impressor/supplier-documents"]
 EXPOSE 3001
 
 # Explicit .js extension works with this project's ESM configuration.
-
-CMD ["sh", "-c", "node ./node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js && exec node dist/main.js"]
+CMD ["npm", "run", "start:prod:migrate"]

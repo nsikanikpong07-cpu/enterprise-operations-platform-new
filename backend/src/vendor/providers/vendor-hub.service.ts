@@ -31,7 +31,6 @@ export class VendorHubService {
          FROM vendor.suppliers s
          JOIN latest_verification v ON v.supplier_id = s.id
          WHERE s.status = 'active' AND v.status = 'approved' AND (v.expires_at IS NULL OR v.expires_at > NOW())
-           AND EXISTS (SELECT 1 FROM vendor.supplier_listings l WHERE l.supplier_id = s.id AND l.status = 'active' AND l.deleted_at IS NULL)
        )
        SELECT e.*, count(*) OVER()::int AS total_count
        FROM eligible e
@@ -216,8 +215,7 @@ export class VendorHubService {
          SELECT c.status,c.expires_at FROM vendor.verification_cases c LEFT JOIN vendor.supplier_company_profiles p ON p.id=c.supplier_company_profile_id
          WHERE COALESCE(c.supplier_id,p.supplier_id)=s.id ORDER BY c.opened_at DESC,c.id DESC LIMIT 1
        ) v ON true
-       WHERE s.id=$1 AND s.status='active' AND v.status='approved' AND (v.expires_at IS NULL OR v.expires_at>NOW())
-         AND EXISTS (SELECT 1 FROM vendor.supplier_listings l WHERE l.supplier_id=s.id AND l.status='active' AND l.deleted_at IS NULL)`, [supplierId],
+       WHERE s.id=$1 AND s.status='active' AND v.status='approved' AND (v.expires_at IS NULL OR v.expires_at>NOW())`, [supplierId],
     ) as Promise<Array<Record<string, unknown>>>;
   }
 

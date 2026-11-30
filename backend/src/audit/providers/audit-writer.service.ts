@@ -27,6 +27,7 @@ export class AuditWriterService {
       "permissionId",
       "companyUserId",
       "userId",
+      "targetEmail",
       "changedFields",
       "sessionsRevoked",
     ]);

@@ -1,13 +1,39 @@
-import { redirect } from "next/navigation";
-import { backendGet } from "../../../lib/backend";
-import { currentCompany } from "../../../lib/company";
-import SupplierReview from "../../components/supplier-review";
-import styles from "../procurement/procurement.module.css";
+import { redirect } from 'next/navigation';
+import Link from 'next/link';
+import { backendGet } from '../../../lib/backend';
+import PlatformReviewQueue from '../../components/platform-review-queue';
+import styles from './supplier-review.module.css';
 
 export default async function SupplierReviewPage() {
-  const current=await currentCompany();
-  if(current.status===401) redirect("/login");
-  if(!current.company) return <section className={styles.page}><h1>Supplier verification</h1><p>A company workspace is required.</p></section>;
-  const [result, registry]=await Promise.all([backendGet(`/vendor/suppliers/profiles?companyId=${encodeURIComponent(current.company.id)}`),backendGet("/vendor/suppliers")]);
-  return <section className={styles.page}><p className={styles.eyebrow}>Platform review</p><h1>Supplier verification</h1><p className={styles.intro}>Review supplier profiles for {current.company.name}.</p>{result.status===200&&Array.isArray(result.data)?<SupplierReview profiles={result.data} suppliers={registry.status===200&&Array.isArray(registry.data)?registry.data:[]} suppliersAvailable={registry.status===200&&Array.isArray(registry.data)}/>:<p role="alert">{result.status===403?"Platform reviewer access is required.":"Supplier profiles could not be loaded."}</p>}</section>;
+  const [result, session, platformRole] = await Promise.all([
+    backendGet('/vendor/verification/cases/queue'),
+    backendGet('/auth/me'),
+    backendGet('/platform-access/me'),
+  ]);
+  if (result.status === 401) redirect('/login');
+  if (result.status === 403) {
+    return <main className={styles.page}>
+      <p className={styles.eyebrow}>Platform review</p>
+      <h1>Supplier verification</h1>
+      <p className={styles.intro}>This area is available to active platform reviewers.</p>
+      <div className={styles.notice} role="alert">Your account does not have platform reviewer access.</div>
+    </main>;
+  }
+  if (result.status !== 200 || !Array.isArray(result.data)) {
+    return <main className={styles.page}>
+      <p className={styles.eyebrow}>Platform review</p>
+      <h1>Supplier verification</h1>
+      <p className={styles.notice} role="alert">The verification queue could not be loaded. Refresh to try again.</p>
+    </main>;
+  }
+  return <main className={styles.page}>
+    <p className={styles.eyebrow}>Platform review</p>
+    <h1>Supplier verification queue</h1>
+    <p className={styles.intro}>Cases the OCR could not decide, ordered from oldest to newest.</p>
+    {platformRole.status === 200 && (platformRole.data as { isPlatformAdmin?: boolean } | null)?.isPlatformAdmin && <p><Link href="/workspace/platform-access">Manage platform reviewers</Link></p>}
+    <PlatformReviewQueue
+      initialCases={result.data}
+      reviewerId={session.data && typeof session.data === 'object' && 'id' in session.data ? String(session.data.id) : undefined}
+    />
+  </main>;
 }

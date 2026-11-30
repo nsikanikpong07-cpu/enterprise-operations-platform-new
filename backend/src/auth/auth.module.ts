@@ -82,6 +82,7 @@ import { PermissionsGuard } from "./guards/permissions.guard.js";
     AuthService,
     JwtModule,
     JwtAuthGuard,
+    PasswordMailService,
     CompanyAccessGuard,
     PermissionsGuard,
   ],

@@ -12,6 +12,7 @@ import { VendorModule } from './vendor/vendor.module.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
+import { PlatformAccessModule } from './platform-access/platform-access.module.js';
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -29,6 +30,7 @@ import { AuthModule } from './auth/auth.module.js';
     VendorModule,
     ProcurementModule,
     AuditModule,
+    PlatformAccessModule,
   ],
   controllers: [AppController],
   providers: [AppService],

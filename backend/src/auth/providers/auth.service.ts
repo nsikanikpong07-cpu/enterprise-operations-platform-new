@@ -78,10 +78,17 @@ export class AuthService {
       where: { user: { id: user.id } },
       relations: { company: true },
     });
-    if (
-      membership &&
-      (membership.status !== "active" || membership.company.status !== "active")
-    ) {
+    const activeMembership = membership?.status === "active" && membership.company.status === "active" ? membership : undefined;
+    if (membership && !activeMembership) {
+      // Platform roles are independent from company membership. A suspended
+      // company link must not lock a separately active platform reviewer out.
+      const platformRoles = await this.dataSource.query(`
+        SELECT EXISTS (SELECT 1 FROM vendor.platform_admins WHERE user_id=$1 AND is_active=true)
+            OR EXISTS (SELECT 1 FROM vendor.platform_reviewers WHERE user_id=$1 AND is_active=true) AS allowed
+      `, [user.id]);
+      if (platformRoles[0]?.allowed) {
+        // Continue with platform access; company guards still enforce company access separately.
+      } else {
       await this.audit.write(this.dataSource, {
         action: "login_failed",
         entityType: "user",
@@ -89,6 +96,7 @@ export class AuthService {
         actorId: null,
       });
       throw new UnauthorizedException("Invalid email or password");
+      }
     }
 
     const accessToken = await this.jwt.signAsync({
@@ -118,7 +126,7 @@ export class AuthService {
         entityType: "user",
         entityId: user.id,
         actorId: user.id,
-        companyId: membership?.company.id,
+        companyId: activeMembership?.company.id,
       });
     });
 
@@ -127,8 +135,8 @@ export class AuthService {
       tokenType: "Bearer",
       expiresIn: ACCESS_TOKEN_LIFETIME_SECONDS,
       // Staff have one workspace; vendor/platform logins may have none.
-      companyId: membership?.company.id ?? null,
-      companyUserId: membership?.id ?? null,
+      companyId: activeMembership?.company.id ?? null,
+      companyUserId: activeMembership?.id ?? null,
       user: {
         id: user.id,
         email: user.email,

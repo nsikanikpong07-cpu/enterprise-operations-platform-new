@@ -464,6 +464,17 @@ export class UpdateVerificationCaseDto {
   @IsOptional()
   @IsIn(['open', 'in_progress', 'approved', 'rejected', 'expired', 'cancelled'])
   status?: string;
+
+  @ApiPropertyOptional({ type: String, enum: ['approved', 'rejected', 'requires_changes'] })
+  @IsOptional()
+  @IsIn(['approved', 'rejected', 'requires_changes'])
+  reviewDecision?: string;
+
+  @ApiPropertyOptional({ type: String, maxLength: 2000 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  reviewerNote?: string;
 }
 
 export class CreateRiskAssessmentDto {

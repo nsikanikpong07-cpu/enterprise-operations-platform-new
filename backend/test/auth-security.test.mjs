@@ -151,6 +151,40 @@ test("login signs the current account version and keeps credentials out of respo
   assert.equal(res.user.passwordHash, undefined);
   assert.equal(res.user.authVersion, undefined);
 });
+test("active platform reviewers can sign in without active company membership", async () => {
+  const user = {
+    ...active,
+    firstName: "Platform",
+    lastName: "Reviewer",
+    passwordHash: "$argon2id$test-correct",
+  };
+  let signed;
+  const repo = {
+    createQueryBuilder: () => ({
+      addSelect() { return this; },
+      where() { return this; },
+      getOne: async () => user,
+    }),
+  };
+  const membership = { id: "inactive-membership", status: "inactive", company: { id: "inactive-company", status: "inactive" } };
+  const source = {
+    query: async () => [{ allowed: true }],
+    transaction: async (fn) => fn({ query: async (sql) => sql.startsWith("SELECT") ? [{ id, status: "active", auth_version: 2 }] : [] }),
+  };
+  const auth = new AuthService(
+    repo,
+    { findOne: async () => membership },
+    hasher,
+    { signAsync: async (payload) => { signed = payload; return "platform-token"; } },
+    { ...limits, loginSucceeded: async () => {} },
+    auditStub,
+    source,
+  );
+  const response = await auth.login({ email: user.email, password: "correct" }, "127.0.0.1");
+  assert.deepEqual(signed, { sub: id, v: 2 });
+  assert.equal(response.companyId, null);
+  assert.equal(response.companyUserId, null);
+});
 test("rate limits are persistent and key values do not expose email/IP", async () => {
   const values = [];
   let n = 0;
