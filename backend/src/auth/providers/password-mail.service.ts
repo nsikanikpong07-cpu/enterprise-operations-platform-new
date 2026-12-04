@@ -4,11 +4,11 @@ import {
   ServiceUnavailableException,
   type OnModuleDestroy,
   type OnModuleInit,
-} from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import nodemailer, { type Transporter } from 'nodemailer';
-import { DataSource } from 'typeorm';
+} from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import nodemailer, { type Transporter } from "nodemailer";
+import { DataSource } from "typeorm";
 
 @Injectable()
 export class PasswordMailService implements OnModuleInit, OnModuleDestroy {
@@ -23,21 +23,21 @@ export class PasswordMailService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   enabled(): boolean {
-    return this.config.get<string>('PASSWORD_RECOVERY_ENABLED') === 'true';
+    return this.config.get<string>("PASSWORD_RECOVERY_ENABLED") === "true";
   }
 
   settings() {
     if (!this.enabled())
       throw new ServiceUnavailableException(
-        'Password recovery is not configured',
+        "Password recovery is not configured",
       );
-    const key = this.config.get<string>('PASSWORD_RESET_MAIL_KEY') ?? '';
-    const host = this.config.get<string>('SMTP_HOST');
-    const user = this.config.get<string>('SMTP_USER');
-    const password = this.config.get<string>('SMTP_PASSWORD');
-    const from = this.config.get<string>('SMTP_FROM');
-    const url = this.config.get<string>('PASSWORD_RESET_URL');
-    const port = Number(this.config.get<string>('SMTP_PORT') ?? '587');
+    const key = this.config.get<string>("PASSWORD_RESET_MAIL_KEY") ?? "";
+    const host = this.config.get<string>("SMTP_HOST");
+    const user = this.config.get<string>("SMTP_USER");
+    const password = this.config.get<string>("SMTP_PASSWORD");
+    const from = this.config.get<string>("SMTP_FROM");
+    const url = this.config.get<string>("PASSWORD_RESET_URL");
+    const port = Number(this.config.get<string>("SMTP_PORT") ?? "587");
     if (
       !/^[0-9a-f]{64}$/i.test(key) ||
       !host ||
@@ -48,7 +48,7 @@ export class PasswordMailService implements OnModuleInit, OnModuleDestroy {
       ![465, 587].includes(port)
     ) {
       throw new ServiceUnavailableException(
-        'Password recovery configuration is incomplete',
+        "Password recovery configuration is incomplete",
       );
     }
     let parsed: URL;
@@ -56,27 +56,27 @@ export class PasswordMailService implements OnModuleInit, OnModuleDestroy {
       parsed = new URL(url);
     } catch {
       throw new ServiceUnavailableException(
-        'Invalid password reset URL configuration',
+        "Invalid password reset URL configuration",
       );
     }
     const localDevelopment =
-      this.config.get<string>('NODE_ENV') !== 'production' &&
-      ['localhost', '127.0.0.1'].includes(parsed.hostname);
+      this.config.get<string>("NODE_ENV") !== "production" &&
+      ["localhost", "127.0.0.1"].includes(parsed.hostname);
     if (
-      parsed.protocol !== 'https:' &&
-      !(localDevelopment && parsed.protocol === 'http:')
+      parsed.protocol !== "https:" &&
+      !(localDevelopment && parsed.protocol === "http:")
     ) {
       throw new ServiceUnavailableException(
-        'Password reset URL must use HTTPS',
+        "Password reset URL must use HTTPS",
       );
     }
     if (parsed.username || parsed.password || /[\r\n]/.test(from)) {
       throw new ServiceUnavailableException(
-        'Invalid password recovery configuration',
+        "Invalid password recovery configuration",
       );
     }
     return {
-      key: Buffer.from(key, 'hex'),
+      key: Buffer.from(key, "hex"),
       host,
       user,
       password,
@@ -86,24 +86,17 @@ export class PasswordMailService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  encrypt(
-    email: string,
-    token: string,
-    purpose: 'password_reset' | 'platform_invitation' = 'password_reset',
-  ): string {
+  encrypt(email: string, token: string, purpose: 'password_reset' | 'platform_invitation' = 'password_reset'): string {
     const { key } = this.settings();
     if (purpose === 'platform_invitation') this.platformInvitationUrl();
     const iv = randomBytes(12);
-    const cipher = createCipheriv('aes-256-gcm', key, iv);
-    const payload =
-      purpose === 'password_reset'
-        ? { email, token }
-        : { email, token, purpose };
+    const cipher = createCipheriv("aes-256-gcm", key, iv);
+    const payload = purpose === 'password_reset' ? { email, token } : { email, token, purpose };
     const data = Buffer.concat([
-      cipher.update(JSON.stringify(payload), 'utf8'),
+      cipher.update(JSON.stringify(payload), "utf8"),
       cipher.final(),
     ]);
-    return Buffer.concat([iv, cipher.getAuthTag(), data]).toString('base64');
+    return Buffer.concat([iv, cipher.getAuthTag(), data]).toString("base64");
   }
 
   private platformInvitationUrl(): string {
@@ -112,36 +105,20 @@ export class PasswordMailService implements OnModuleInit, OnModuleDestroy {
     try {
       parsed = new URL(url);
     } catch {
-      throw new ServiceUnavailableException(
-        'Platform invitation URL is not configured',
-      );
+      throw new ServiceUnavailableException('Platform invitation URL is not configured');
     }
-    const localDevelopment =
-      this.config.get<string>('NODE_ENV') !== 'production' &&
-      ['localhost', '127.0.0.1'].includes(parsed.hostname);
-    if (
-      (parsed.protocol !== 'https:' &&
-        !(localDevelopment && parsed.protocol === 'http:')) ||
-      parsed.username ||
-      parsed.password ||
-      /[\r\n]/.test(url)
-    ) {
-      throw new ServiceUnavailableException(
-        'Platform invitation URL must use HTTPS',
-      );
+    const localDevelopment = this.config.get<string>('NODE_ENV') !== 'production' && ['localhost', '127.0.0.1'].includes(parsed.hostname);
+    if ((parsed.protocol !== 'https:' && !(localDevelopment && parsed.protocol === 'http:')) || parsed.username || parsed.password || /[\r\n]/.test(url)) {
+      throw new ServiceUnavailableException('Platform invitation URL must use HTTPS');
     }
     return url;
   }
 
-  private decrypt(payload: string): {
-    email: string;
-    token: string;
-    purpose?: 'password_reset' | 'platform_invitation';
-  } {
+  private decrypt(payload: string): { email: string; token: string; purpose?: 'password_reset' | 'platform_invitation' } {
     const { key } = this.settings();
-    const bytes = Buffer.from(payload, 'base64');
+    const bytes = Buffer.from(payload, "base64");
     const decipher = createDecipheriv(
-      'aes-256-gcm',
+      "aes-256-gcm",
       key,
       bytes.subarray(0, 12),
     );
@@ -150,7 +127,7 @@ export class PasswordMailService implements OnModuleInit, OnModuleDestroy {
       Buffer.concat([
         decipher.update(bytes.subarray(28)),
         decipher.final(),
-      ]).toString('utf8'),
+      ]).toString("utf8"),
     );
   }
 
@@ -205,39 +182,41 @@ export class PasswordMailService implements OnModuleInit, OnModuleDestroy {
         return rows;
       });
       for (const job of jobs) {
+        let failureStage: "decrypt" | "prepare" | "smtp" | "mark-sent" = "decrypt";
         try {
-          const {
-            email,
-            token,
-            purpose = 'password_reset',
-          } = this.decrypt(job.payload);
+          const { email, token, purpose = 'password_reset' } = this.decrypt(job.payload);
+          failureStage = "prepare";
           const settings = this.settings();
-          const link = new URL(
-            purpose === 'platform_invitation'
-              ? this.platformInvitationUrl()
-              : settings.url,
-          );
-          link.searchParams.set('token', token);
+          const link = new URL(purpose === 'platform_invitation' ? this.platformInvitationUrl() : settings.url);
+          link.searchParams.set("token", token);
+          failureStage = "smtp";
           await this.transport.sendMail({
             from: settings.from,
             to: email,
-            subject:
-              purpose === 'platform_invitation'
-                ? 'Set up your IMPRESSOR platform account'
-                : 'Reset your Enterprise Operations password',
-            text:
-              purpose === 'platform_invitation'
-                ? `You have been invited to access the IMPRESSOR platform. Use this secure link within 24 hours to accept the invitation and complete account setup:\n\n${link.toString()}\n\nIf you were not expecting this invitation, ignore this email.`
-                : `A password reset was requested for your account. Use this link within 15 minutes:\n\n${link.toString()}\n\nIf you did not request this, ignore this email.`,
+            subject: purpose === 'platform_invitation' ? 'Set up your IMPRESSOR platform account' : 'Reset your Enterprise Operations password',
+            text: purpose === 'platform_invitation'
+              ? `You have been invited to access the IMPRESSOR platform. Use this secure link within 24 hours to accept the invitation and complete account setup:\n\n${link.toString()}\n\nIf you were not expecting this invitation, ignore this email.`
+              : `A password reset was requested for your account. Use this link within 15 minutes:\n\n${link.toString()}\n\nIf you did not request this, ignore this email.`,
           });
+          failureStage = "mark-sent";
           await this.dataSource.query(
             "UPDATE iam.auth_mail_outbox SET status='sent',payload=NULL,locked_at=NULL WHERE id=$1 AND status='processing'",
             [job.id],
           );
-        } catch {
-          // Do not log email content, credentials, or reset tokens.
+        } catch (error: unknown) {
+          // Log only sanitized diagnostic metadata, never message content, credentials, or tokens.
+          const mailError = error instanceof Error
+            ? error as Error & { code?: unknown; responseCode?: unknown; command?: unknown }
+            : undefined;
+          const safeTag = (value: unknown): string =>
+            typeof value === "string"
+              ? value.replace(/[^a-zA-Z0-9_.-]/g, "").slice(0, 40) || "unknown"
+              : "unknown";
           this.logger.warn(
-            'Password reset mail delivery failed; a bounded retry is scheduled',
+            `Outbound mail job failed during ${failureStage}; a bounded retry is scheduled ` +
+              `(name=${safeTag(mailError?.name)}, code=${safeTag(mailError?.code)}, ` +
+              `smtpResponseCode=${typeof mailError?.responseCode === "number" ? mailError.responseCode : "unknown"}, ` +
+              `command=${safeTag(mailError?.command)})`,
           );
           await this.dataSource.query(
             `
@@ -263,7 +242,7 @@ export class PasswordMailService implements OnModuleInit, OnModuleDestroy {
       );
     } catch {
       this.logger.error(
-        'Password recovery mail worker encountered an operational error',
+        "Password recovery mail worker encountered an operational error",
       );
     } finally {
       this.busy = false;
